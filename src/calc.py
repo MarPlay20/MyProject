@@ -15,7 +15,7 @@ def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Tra
         if tx.op_date < start_date:
             raise ValidationError(f"Операция '{tx.description or 'без названия'}' от {tx.op_date:%d.%m.%Y} раньше даты начала расчёта ({start_date:%d.%m.%Y}).")
 
-    end_date = max((tx.op_date for tx in transactions), start_date)
+    end_date = max((tx.op_date for tx in transactions), default=start_date)
 
     daily_income: dict[date, int] = defaultdict(int)
     daily_expense: dict[date, int] = defaultdict(int)
