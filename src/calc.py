@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, timedelta
 
-from models import Report, DailyBalance, Transaction, ValidationError
+from src.models import Report, DailyBalance, Transaction, ValidationError
 
 
 def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Transaction]) -> Report:

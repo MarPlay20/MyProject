@@ -6,7 +6,7 @@ import matplotlib
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 
-from models import Report
+from src.models import Report
 
 matplotlib.use("Agg")
 

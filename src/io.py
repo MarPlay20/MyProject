@@ -4,7 +4,7 @@ import csv
 import io
 from datetime import date, datetime
 
-from models import OperationType, Transaction, ValidationError
+from src.models import OperationType, Transaction, ValidationError
 
 
 TYPE_ALIASES: dict[str, OperationType] = {'income': 'income', 'поступление': 'income', 'доход': 'income', '+': 'income', 'expense': 'expense', 'платёж': 'expense', 'платеж': 'expense', 'расход': 'expense', '-': 'expense'}

@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from models import Transaction
+from src.models import Transaction
 
 
 @dataclass(frozen=True)
