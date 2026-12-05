@@ -7,7 +7,7 @@ import streamlit as st
 
 from src.calc import calc_cashflow
 from src.io import parse_csv
-from src.models import CashFlowError, OperationType, Transaction
+from src.models import CashFlowError, OperationType, Transaction, Report
 from src.plot import render_chart
 from src.presets import get_presets
 
@@ -82,81 +82,85 @@ def render_manual_input(start_date: date) -> list[Transaction]:
     return list(transactions)
 
 
-def main():
-    st.set_page_config(page_title='Прогноз кассового разрыва', layout='wide')
-    init_state()
-
+def show_header():
     st.title('Прогноз остатка и контроль кассовых разрывов')
-    st.write(
-        'Введите текущий остаток и запланированные поступления/платежи - программа построит график по дням и отметит первую дату, когда денег не хватит.'
-    )
+    st.write('Введите текущий остаток и запланированные поступления/платежи - программа построит график по дням и отметит первую дату, когда денег не хватит.')
 
-    mode = st.radio('Способ ввода данных:', ['Готовый сценарий', 'Ввести вручную', 'Загрузить CSV-файл'], horizontal=True)
 
-    transactions: list[Transaction] = []
-    initial_balance: int = 100000
-    start_date: date = date.today()
+def read_balance_and_date(default_balance: int, default_date: date) -> tuple[int, date]:
+    col_b, col_d = st.columns(2)
+    with col_b:
+        initial_balance = st.number_input('Текущий остаток, ₽', value=default_balance, step=5000)
+    with col_d:
+        start_date = st.date_input('Дата начала расчёта', value=default_date, format='DD.MM.YYYY')
+    return initial_balance, start_date
 
-    if mode == 'Готовый сценарий':
-        presets = get_presets()
-        selected_name = st.selectbox('Выберите сценарий:', list(presets.keys()))
-        preset = presets[selected_name]
-        st.caption(preset.description)
 
-        col_b, col_d = st.columns(2)
-        with col_b:
-            initial_balance = st.number_input('Текущий остаток, ₽', value=int(preset.initial_balance), step=5000)
-        with col_d:
-            start_date = st.date_input('Дата начала расчёта', value=preset.start_date, format='DD.MM.YYYY')
+def read_preset_input() -> tuple[int, date, list[Transaction]]:
+    presets = get_presets()
+    selected_name = st.selectbox('Выберите сценарий:', list(presets.keys()))
+    preset = presets[selected_name]
+    st.caption(preset.description)
 
-        transactions = preset.transactions
+    initial_balance, start_date = read_balance_and_date(int(preset.initial_balance), preset.start_date)
+    return initial_balance, start_date, preset.transactions
 
-    elif mode == 'Ввести вручную':
-        col_b, col_d = st.columns(2)
-        with col_b:
-            initial_balance = st.number_input('Текущий остаток, ₽', value=50000, step=5000)
-        with col_d:
-            start_date = st.date_input('Дата начала расчёта', value=date.today(), format='DD.MM.YYYY')
 
-        transactions = render_manual_input(start_date)
+def read_manual_input() -> tuple[int, date, list[Transaction]]:
+    initial_balance, start_date = read_balance_and_date(50000, date.today())
+    transactions = render_manual_input(start_date)
+    return initial_balance, start_date, transactions
 
-    else:
-        col_b, col_d = st.columns(2)
-        with col_b:
-            initial_balance = st.number_input('Текущий остаток, ₽', value=100000, step=5000)
-        with col_d:
-            start_date = st.date_input('Дата начала расчёта', value=date(2026, 6, 1), format='DD.MM.YYYY')
 
-        sample_path = Path('data/sample_cashflow.csv')
-        if sample_path.exists():
-            st.download_button(
-                label='Скачать пример CSV-файла',
-                data=sample_path.read_bytes(),
-                file_name='sample_cashflow.csv',
-                mime='text/csv',
-            )
+def read_csv_input() -> tuple[int, date, list[Transaction]] | None:
+    initial_balance, start_date = read_balance_and_date(100000, date(2026, 6, 1))
 
-        uploaded = st.file_uploader('Загрузите CSV-файл (date, type, amount, description)', type=['csv'])
-        if uploaded is not None:
-            try:
-                transactions = parse_csv(uploaded.getvalue())
-                st.success(f'Загружено операций: {len(transactions)}')
-            except CashFlowError as exc:
-                st.error(f'Ошибка в файле: {exc}')
-                return
-        else:
-            st.info('Загрузите CSV-файл, чтобы построить прогноз.')
-            return
+    sample_path = Path('data/sample_cashflow.csv')
+    if sample_path.exists():
+        st.download_button(
+            label='Скачать пример CSV-файла',
+            data=sample_path.read_bytes(),
+            file_name='sample_cashflow.csv',
+            mime='text/csv',
+        )
 
-    st.divider()
+    uploaded = st.file_uploader('Загрузите CSV-файл (date, type, amount, description)', type=['csv'])
+    if uploaded is None:
+        st.info('Загрузите CSV-файл, чтобы построить прогноз.')
+        return None
 
     try:
-        report = calc_cashflow(initial_balance, start_date, transactions)
-        
+        transactions = parse_csv(uploaded.getvalue())
     except CashFlowError as exc:
-        st.error(f'Не удалось выполнить расчёт: {exc}')
-        return
+        st.error(f'Ошибка в файле: {exc}')
+        return None
 
+    st.success(f'Загружено операций: {len(transactions)}')
+    return initial_balance, start_date, transactions
+
+
+def read_input(mode: str) -> tuple[int, date, list[Transaction]] | None:
+    if mode == 'Готовый сценарий':
+        return read_preset_input()
+    if mode == 'Ввести вручную':
+        return read_manual_input()
+    return read_csv_input()
+
+
+def build_table_rows(report: Report) -> list[dict[str, str]]:
+    return [
+        {
+            'Дата': item.day.strftime('%d.%m.%Y'),
+            'Поступления': format_rub(item.income),
+            'Платежи': format_rub(item.expense),
+            'Остаток на конец дня': format_rub(item.balance),
+            'Статус': 'Дефицит' if item.balance < 0 else 'ОК',
+        }
+        for item in report.daily_balances
+    ]
+
+
+def show_gap_status(report: Report) -> None:
     if report.first_gap_date is not None and report.first_gap_balance is not None:
         deficit_to_cover = abs(report.min_balance)
         st.error(
@@ -171,6 +175,8 @@ def main():
             'Кассовых разрывов не обнаружено — денежных средств хватает на все запланированные платежи.'
         )
 
+
+def show_metrics(report: Report):
     m1, m2, m3, m4 = st.columns(4)
     m1.metric(
         'Первая дата разрыва',
@@ -184,6 +190,8 @@ def main():
     m3.metric('Дней в минусе', str(report.days_in_deficit))
     m4.metric('Итоговый остаток', format_rub(report.ending_balance))
 
+
+def show_chart(report: Report):
     png_bytes = render_chart(report)
     st.image(png_bytes, caption='График остатка денежных средств по дням', use_container_width=True)
     st.download_button(
@@ -193,19 +201,41 @@ def main():
         mime='image/png',
     )
 
-    with st.expander('Показать таблицу остатков по дням'):
-        table_rows = [
-            {
-                'Дата': item.day.strftime('%d.%m.%Y'),
-                'Поступления': format_rub(item.income),
-                'Платежи': format_rub(item.expense),
-                'Остаток на конец дня': format_rub(item.balance),
-                'Статус': 'Дефицит' if item.balance < 0 else 'ОК',
-            }
-            for item in report.daily_balances
-        ]
-        st.dataframe(table_rows, use_container_width=True, hide_index=True)
 
+def show_daily_table(report: Report):
+    with st.expander('Показать таблицу остатков по дням'):
+        st.dataframe(build_table_rows(report), use_container_width=True, hide_index=True)
+
+
+def show_report(report: Report):
+    show_gap_status(report)
+    show_metrics(report)
+    show_chart(report)
+    show_daily_table(report)
+
+
+def main():
+    st.set_page_config(page_title='Прогноз кассового разрыва', layout='wide')
+    init_state()
+
+    show_header()
+
+    mode = st.radio('Способ ввода данных:', ['Готовый сценарий', 'Ввести вручную', 'Загрузить CSV-файл'], horizontal=True)
+
+    data = read_input(mode)
+    if data is None:
+        return
+    initial_balance, start_date, transactions = data
+
+    st.divider()
+
+    try:
+        report = calc_cashflow(initial_balance, start_date, transactions)
+    except CashFlowError as exc:
+        st.error(f'Не удалось выполнить расчёт: {exc}')
+        return
+
+    show_report(report)
 
 if __name__ == '__main__':
     main()

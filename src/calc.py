@@ -6,8 +6,8 @@ from datetime import date, timedelta
 from src.models import Report, DailyBalance, Transaction, ValidationError
 
 
-def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Transaction]) -> Report:
-    
+def validate_input(initial_balance: int, start_date: date, transactions: list[Transaction]):
+
     if not isinstance(initial_balance, int):
         raise ValidationError('Начальный остаток должен быть числом.')
 
@@ -15,8 +15,8 @@ def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Tra
         if tx.op_date < start_date:
             raise ValidationError(f"Операция '{tx.description or 'без названия'}' от {tx.op_date:%d.%m.%Y} раньше даты начала расчёта ({start_date:%d.%m.%Y}).")
 
-    end_date = max((tx.op_date for tx in transactions), default=start_date)
 
+def sum_by_day(transactions: list[Transaction]) -> tuple[dict[date, int], dict[date, int]]:
     daily_income: dict[date, int] = defaultdict(int)
     daily_expense: dict[date, int] = defaultdict(int)
 
@@ -25,6 +25,17 @@ def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Tra
             daily_income[tx.op_date] += tx.amount
         else:
             daily_expense[tx.op_date] += tx.amount
+
+    return daily_income, daily_expense
+
+
+def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Transaction]) -> Report:
+    
+    validate_input(initial_balance, start_date, transactions)
+
+    daily_income, daily_expense = sum_by_day(transactions)
+
+    end_date = max((tx.op_date for tx in transactions), default=start_date)
 
     daily_balances: list[DailyBalance] = []
     current_balance = initial_balance
@@ -51,4 +62,12 @@ def calc_cashflow(initial_balance: int, start_date: date, transactions: list[Tra
 
     min_entry = min(daily_balances, key=lambda x: x.balance)
 
-    return Report(daily_balances, first_gap_date, first_gap_balance, min_entry.balance, min_entry.day, daily_balances[-1].balance, days_in_deficit)
+    return Report(
+        daily_balances,
+        first_gap_date,
+        first_gap_balance,
+        min_entry.balance,
+        min_entry.day,
+        daily_balances[-1].balance,
+        days_in_deficit,
+    )
