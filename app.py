@@ -160,7 +160,7 @@ def build_table_rows(report: Report) -> list[dict[str, str]]:
     ]
 
 
-def show_gap_status(report: Report) -> None:
+def show_gap_status(report: Report):
     if report.first_gap_date is not None and report.first_gap_balance is not None:
         deficit_to_cover = abs(report.min_balance)
         st.error(
